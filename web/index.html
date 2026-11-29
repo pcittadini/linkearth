@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LinkEarth</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: a night-flight chart of Italy on the left, an instrument panel on the right; stacks on phones. */
+:root {
+  --bg: #0a1020; --surface: #111a2e; --surface2: #18243f; --line: #263553;
+  --fg: #e7ecf6; --muted: #8f9cb6;
+  --sea: #070c18; --dot: #cfdcf5; --local: #5f86c9;
+  --ld: #c98d22; --hop: #2f9fe6; --km: #e8558f;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f2f4f8; --surface: #ffffff; --surface2: #e9edf4; --line: #d3dae6;
+    --fg: #131b2c; --muted: #5a667c;
+    --sea: #e3ebf5; --dot: #31405c; --local: #4b6aa3;
+    --ld: #a86400; --hop: #0a68c4; --km: #c41760;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f2f4f8; --surface: #ffffff; --surface2: #e9edf4; --line: #d3dae6;
+  --fg: #131b2c; --muted: #5a667c;
+  --sea: #e3ebf5; --dot: #31405c; --local: #4b6aa3;
+  --ld: #a86400; --hop: #0a68c4; --km: #c41760;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--body); }
+.app {
+  max-width: 1280px; margin: 0 auto; padding-block: 20px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 16px;
+}
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+h1 { font: 600 28px/1.1 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0; }
+h1 span { color: var(--ld); }
+.lede { margin: 0; color: var(--muted); max-width: 65ch; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 16px; align-items: start; }
+
+.mapcol { display: flex; flex-direction: column; gap: 8px; min-width: 0; position: sticky; top: 12px; }
+.map { position: relative; height: min(82vh, 860px); min-height: 420px; background: var(--sea);
+  border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
+.zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.hint { position: absolute; left: 10px; bottom: 10px; right: 10px; margin: 0; pointer-events: none;
+  color: var(--muted); font-size: 12px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 4px; padding: 2px 8px; font-size: 12px; white-space: nowrap; transform: translate(12px, -50%); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none;
+  color: var(--muted); font-size: 12px; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.sw { width: 22px; height: 0; border-top: 3px solid; flex: none; }
+.sw.hop { border-color: var(--hop); }
+.sw.km { border-color: var(--km); border-top-style: dashed; }
+.sw.ld { border-color: var(--ld); border-top-width: 2px; }
+.sw.local { border-color: var(--local); border-top-width: 1px; }
+.sw.wave { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--hop); opacity: .55; }
+
+.panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.block { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+h2 { font: 600 13px/1.2 var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0; }
+label, .lab { font-size: 12px; color: var(--muted); display: block; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1 1 0; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.field-head output { font: 500 13px var(--mono); color: var(--fg); }
+input[type="text"] { width: 100%; font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 4px; padding: 7px 9px; }
+input[type="range"] { width: 100%; accent-color: var(--ld); margin: 2px 0; }
+button { font: 500 13px var(--body); color: var(--fg); background: var(--surface2); border: 1px solid var(--line);
+  border-radius: 4px; padding: 7px 10px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--ld); border-color: var(--ld); color: var(--sea); font-weight: 600; }
+.zoom button { width: 32px; height: 32px; padding: 0; font-size: 16px; background: var(--surface); }
+:focus-visible { outline: 2px solid var(--hop); outline-offset: 2px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { flex: 1 1 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 6px 4px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--surface2); color: var(--fg); font-weight: 600; }
+.check { display: flex; align-items: center; gap: 8px; color: var(--fg); font-size: 13px; }
+.check input { accent-color: var(--ld); }
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+
+.routes { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.route { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 4px 10px; }
+.route dt { grid-column: 2; font-size: 13px; }
+.route dd { margin: 0; grid-column: 3; font: 500 13px var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.route .sw { grid-column: 1; grid-row: 1; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile { background: var(--bg); border-radius: 4px; padding: 8px 10px; }
+.tile b { display: block; font: 500 18px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.tile span { font-size: 11px; color: var(--muted); }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font: 10px var(--mono); fill: var(--muted); }
+.chart .val { fill: var(--fg); font-weight: 500; font-size: 11px; }
+.chart-title { margin: 0; font-size: 13px; font-weight: 500; }
+details summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font: 12px var(--mono); font-variant-numeric: tabular-nums; margin-top: 6px; }
+th, td { text-align: right; padding: 2px 6px; border-bottom: 1px solid var(--line); font-weight: 400; }
+th { color: var(--muted); }
+footer { color: var(--muted); font-size: 12px; max-width: 80ch; }
+footer p { margin: 0; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .mapcol { position: static; }
+  .map { height: 68vh; min-height: 360px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Link<span>Earth</span></h1>
+    <p class="lede">A small-world network over <span id="total">20,540</span> Italian towns. Pick two towns and watch the search spread until it finds a route.</p>
+  </header>
+
+  <div class="layout">
+    <div class="mapcol">
+      <div class="map" id="mapbox">
+        <canvas id="map" role="img" aria-label="Map of Italy drawn from town positions, with network links and the current route"></canvas>
+        <div class="zoom">
+          <button id="zin" type="button" aria-label="Zoom in">+</button>
+          <button id="zout" type="button" aria-label="Zoom out">&minus;</button>
+          <button id="zfit" type="button" aria-label="Fit the whole map" title="Fit the whole map">&#9633;</button>
+        </div>
+        <div class="tip" id="tip" hidden></div>
+        <p class="hint" id="hint">Click a town to set the start, then another for the destination.</p>
+      </div>
+      <ul class="legend" aria-label="Map legend">
+        <li><span class="sw hop"></span>Fewest hops</li>
+        <li><span class="sw km"></span>Fewest km</li>
+        <li><span class="sw wave"></span>Towns the search visited</li>
+        <li><span class="sw ld"></span>Long-distance link</li>
+        <li><span class="sw local"></span>Local link</li>
+      </ul>
+    </div>
+
+    <div class="panel">
+      <section class="block" aria-labelledby="h-trip">
+        <h2 id="h-trip">Trip</h2>
+        <div class="row">
+          <div class="field"><label for="from">From</label><input id="from" type="text" list="from-list" autocomplete="off" spellcheck="false"><datalist id="from-list"></datalist></div>
+          <div class="field"><label for="to">To</label><input id="to" type="text" list="to-list" autocomplete="off" spellcheck="false"><datalist id="to-list"></datalist></div>
+        </div>
+        <div class="row">
+          <button id="random" type="button" class="primary">Random trip</button>
+          <button id="replay" type="button">Replay search</button>
+        </div>
+        <div id="result" aria-live="polite"></div>
+      </section>
+
+      <section class="block" aria-labelledby="h-net">
+        <h2 id="h-net">Network</h2>
+        <div class="field">
+          <span class="lab" id="l-count">Towns in the network</span>
+          <div class="seg" role="group" aria-labelledby="l-count" data-key="count">
+            <button type="button" data-v="1000">1,000</button>
+            <button type="button" data-v="4000">4,000</button>
+            <button type="button" data-v="all">All</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lab" id="l-locals">Local links join each town to</span>
+          <div class="seg" role="group" aria-labelledby="l-locals" data-key="locals">
+            <button type="button" data-v="near">Its nearest towns</button>
+            <button type="button" data-v="ring">Next in the alphabet</button>
+          </div>
+          <p class="note" id="locals-note"></p>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="ld">Long-distance links</label><output id="ld-out" for="ld"></output></div>
+          <input id="ld" type="range" min="0" max="13" step="1">
+          <div class="seg" role="group" aria-label="Long-distance link placement" data-key="ldMode">
+            <button type="button" data-v="random">Random pairs</button>
+            <button type="button" data-v="even">Evenly spaced</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-head"><label for="hubs">Hubs</label><output id="hubs-out" for="hubs"></output></div>
+          <input id="hubs" type="range" min="0" max="6" step="1">
+        </div>
+        <label class="check"><input id="show-locals" type="checkbox" checked>Draw local links</label>
+      </section>
+
+      <section class="block" aria-labelledby="h-sw">
+        <h2 id="h-sw">Small world</h2>
+        <div class="tiles">
+          <div class="tile"><b id="t-avg">&ndash;</b><span>average hops</span></div>
+          <div class="tile"><b id="t-reach">&ndash;</b><span>pairs connected</span></div>
+          <div class="tile"><b id="t-links">&ndash;</b><span>links</span></div>
+        </div>
+        <p class="chart-title">Average hops between two towns, by number of long-distance links</p>
+        <div class="chart" id="chart"></div>
+        <details>
+          <summary>Show as a table</summary>
+          <div id="chart-table"></div>
+        </details>
+        <p class="note">Averages are estimated from 32 start towns and count only pairs that can reach each other.</p>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <p>Built on the data and algorithms of LinkEarth, a 2009 C project by Paolo Cittadini and Ciro Arcadio for the Algorithms and Data Structures lab at Universit&agrave; Federico II. &ldquo;Next in the alphabet&rdquo; and &ldquo;Evenly spaced&rdquo; are how the original built its links, and &ldquo;Fewest hops&rdquo; is its search. Distances are straight-line km.</p>
+  </footer>
+</div>
+<script src="cities.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
